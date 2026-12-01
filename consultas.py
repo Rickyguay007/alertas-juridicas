@@ -194,21 +194,35 @@ class Telegram:
         self.chat_id = str(chat_id)
 
     def llamar(self, metodo, **datos):
-        r = requests.post(self.url + metodo, data=datos, timeout=40)
-        return r.status_code, r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        """Llama a Telegram con 3 intentos. Si Telegram no responde devuelve (0, {}) en vez de fallar."""
+        for intento in range(3):
+            try:
+                r = requests.post(self.url + metodo, data=datos, timeout=25)
+                cuerpo = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+                if r.status_code < 500:
+                    return r.status_code, cuerpo
+            except requests.exceptions.RequestException as e:
+                log.warning("Telegram no respondió a %s (intento %d): %s", metodo, intento + 1, e)
+            time.sleep(3 * (intento + 1))
+        return 0, {}
 
     def enviar(self, texto, responder_a=None):
+        """Devuelve False si Telegram no está respondiendo, para reintentar en la próxima revisión."""
         for parte in partir(texto):
             datos = {"chat_id": self.chat_id, "text": parte, "parse_mode": "HTML", "disable_web_page_preview": "true"}
             if responder_a:
                 datos["reply_to_message_id"] = responder_a
                 datos["allow_sending_without_reply"] = "true"
             codigo, _ = self.llamar("sendMessage", **datos)
+            if codigo == 0:
+                return False
             if codigo != 200:
                 datos.pop("parse_mode")
                 datos["text"] = html.unescape(re.sub(r"<[^>]+>", "", parte))[:4000]
-                self.llamar("sendMessage", **datos)
+                if self.llamar("sendMessage", **datos)[0] == 0:
+                    return False
             time.sleep(0.5)
+        return True
 
     def escribiendo(self):
         self.llamar("sendChatAction", chat_id=self.chat_id, action="typing")
@@ -229,24 +243,31 @@ def principal():
         sys.exit("Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
     tg = Telegram(token, chat_id)
     codigo, datos = tg.llamar("getUpdates", timeout=0, allowed_updates='["message"]')
+    if codigo == 0:
+        log.warning("Telegram no está respondiendo ahora; lo intento en la próxima revisión.")
+        return
     actualizaciones = datos.get("result", []) if codigo == 200 else []
     log.info("Mensajes pendientes: %d", len(actualizaciones))
-    ultimo = None
+    listo = None  # último mensaje ya respondido; los siguientes se reintentan en la próxima revisión
     try:
         for upd in actualizaciones:
-            ultimo = upd["update_id"]
             msg = upd.get("message") or {}
-            if str((msg.get("chat") or {}).get("id")) != tg.chat_id:
-                continue  # el bot solo te responde a ti
-            texto = msg.get("text", "")
-            respondido = (msg.get("reply_to_message") or {}).get("text", "")
-            # Telegram quita el formato del texto respondido; recuperamos el encabezado igual
-            tg.escribiendo()
-            for respuesta in responder(texto, respondido):
-                tg.enviar(respuesta, responder_a=msg.get("message_id"))
+            if str((msg.get("chat") or {}).get("id")) == tg.chat_id:  # el bot solo te responde a ti
+                texto = msg.get("text", "")
+                respondido = (msg.get("reply_to_message") or {}).get("text", "")
+                tg.escribiendo()
+                enviado = True
+                for respuesta in responder(texto, respondido):
+                    if not tg.enviar(respuesta, responder_a=msg.get("message_id")):
+                        enviado = False
+                        break
+                if not enviado:
+                    log.warning("Telegram dejó de responder; reintento este mensaje en la próxima revisión.")
+                    break
+            listo = upd["update_id"]
     finally:
-        if ultimo is not None:
-            tg.llamar("getUpdates", offset=ultimo + 1, timeout=0)  # marca los mensajes como leídos
+        if listo is not None:
+            tg.llamar("getUpdates", offset=listo + 1, timeout=0)  # marca como leídos los ya respondidos
 
 
 if __name__ == "__main__":
