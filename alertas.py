@@ -76,6 +76,7 @@ INSTITUCIONES_PRIORITARIAS = {
     "ministerio del trabajo": "Trabajo",
     "ministerio de trabajo": "Trabajo",
     "superintendencia de bancos": "Superbancos",
+    "superintendencia de proteccion de datos": "SPDP",
     "presidencia de la republica": "Presidencia",
     "asamblea nacional": "Asamblea",
     "funcion legislativa": "Asamblea",
@@ -108,6 +109,8 @@ PALABRAS_NORMATIVAS = [
 
 # Materias: (nombre, emoji, palabras clave). Se asigna la primera que coincida.
 MATERIAS = [
+    ("Protección de datos", "🔐", ["proteccion de datos", "datos personales", "superintendencia de proteccion de datos",
+                                   "spdp", "lopdp", "tratamiento de datos"]),
     ("Tributario", "💰", ["tribut", "impuesto", "retencion en la fuente", "contribuyente", "sri ",
                           "facturacion", "rentas internas", "anticipo", "iva ", "ice ",
                           "pago indebido", "determinacion tributaria"]),
