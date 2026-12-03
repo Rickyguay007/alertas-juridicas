@@ -144,6 +144,11 @@ RO_BASE = "https://www.registroficial.gob.ec"
 CNJ_RESOLUCIONES = "https://www.cortenacional.gob.ec/resoluciones-con-fuerza-de-ley/"
 CNJ_PRECEDENTES = "https://www.cortenacional.gob.ec/precedentes-jurisprudenciales-obligatorios/"
 CC_FEED = "https://www.corteconstitucional.gob.ec/feed/"
+# Publicaciones de la Corte (boletines jurisprudenciales, guías, compendios) con su PDF.
+CC_PUBLICACIONES = ("https://www.corteconstitucional.gob.ec/wp-json/wp/v2/kilur-archivo-imagen"
+                    "?per_page=20&orderby=date&order=desc&_fields=id,date,link,title,meta")
+# Solo se avisan las publicaciones cuyo título tenga alguna de estas palabras.
+PUBLICACIONES_CC = ["boletin", "guia", "jurisprudencia", "precedente", "compendio", "revista", "tomo"]
 
 EDICIONES_RO = [
     {"clave": "ro", "nombre": "Registro Oficial", "producto": RO_BASE + "/245427-2/",
@@ -1160,6 +1165,49 @@ def revisar_cc_web(estado, primera_vez, resultado):
     resultado.vistos_nuevos["cc_web"] = nuevos_ids
 
 
+def revisar_cc_publicaciones(estado, resultado):
+    """Boletín Jurisprudencial mensual y demás publicaciones de la Corte (guías, compendios)."""
+    nombre = "Corte Constitucional – Boletines y publicaciones"
+    ya = estado.get("vistos", {}).get("cc_publicaciones")
+    vistos = set(ya or [])
+    nuevos_ids = []
+    try:
+        entradas = json.loads(descargar(CC_PUBLICACIONES))
+        if not isinstance(entradas, list) or not entradas:
+            raise RuntimeError("la página no devolvió publicaciones")
+        avisos = 0
+        hace_45_dias = (hoy_ec() - dt.timedelta(days=45)).isoformat()
+        for i, e in enumerate(entradas):
+            ident = str(e.get("id", ""))
+            if not ident or ident in vistos:
+                continue
+            nuevos_ids.append(ident)
+            titulo = limpiar(html.unescape(html.unescape((e.get("title") or {}).get("rendered", ""))))
+            if not any(contiene(norm(titulo), p) for p in PUBLICACIONES_CC):
+                continue
+            # La primera vez que se revisa esta fuente solo se avisa el boletín más reciente.
+            if ya is None and (avisos or str(e.get("date", "")) < hace_45_dias):
+                continue
+            meta = e.get("meta") or {}
+            pdf = limpiar(meta.get("link-kilur-archivo-con-imagen") or "")
+            es_boletin = contiene(norm(titulo), "boletin")
+            fecha = str(e.get("date", ""))[:10]
+            resultado.novedades.append(Novedad(
+                seccion="cc", institucion="Corte Constitucional – Publicaciones",
+                numero=("📚 " if es_boletin else "📘 ") + titulo,
+                resumen=("Nueva edición del Boletín Jurisprudencial: recoge las sentencias y "
+                         "criterios relevantes que la Corte destacó en el mes."
+                         if es_boletin else "Nueva publicación jurisprudencial de la Corte Constitucional."),
+                materia="Constitucional",
+                enlace=pdf or limpiar(e.get("link", "")),
+                origen="Publicado el " + (dt.date.fromisoformat(fecha).strftime("%d/%m/%Y") if fecha else "")))
+            avisos += 1
+        resultado.diagnostico.append((nombre, True, f"{len(entradas)} publicaciones revisadas, {avisos} nuevas"))
+    except Exception as e:  # noqa: BLE001
+        resultado.diagnostico.append((nombre, False, str(e)))
+    resultado.vistos_nuevos["cc_publicaciones"] = nuevos_ids
+
+
 # ---------------------------------------------------------------------------
 # Mensaje de Telegram
 # ---------------------------------------------------------------------------
@@ -1315,6 +1363,7 @@ def principal():
     revisar_registro_oficial(estado, desde, resultado)
     revisar_cnj(estado, primera_vez, resultado)
     revisar_cc_web(estado, primera_vez, resultado)
+    revisar_cc_publicaciones(estado, resultado)
 
     for fuente, ok, detalle in resultado.diagnostico:
         log.info("%s %s: %s", "OK " if ok else "ERR", fuente, detalle)
