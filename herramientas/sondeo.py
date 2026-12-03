@@ -1,42 +1,34 @@
-"""Sondeo temporal: ¿dónde lista la Corte Constitucional sus boletines jurisprudenciales? (se borra después)"""
+"""Sondeo temporal: estructura de un boletín jurisprudencial (se borra después)."""
 import re
 import requests
-from urllib.parse import urljoin
 
 S = requests.Session()
 S.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
+B = "https://www.corteconstitucional.gob.ec/"
 
-def get(u):
-    try:
-        return S.get(u, timeout=40)
-    except Exception as e:
-        print("ERROR", u, e); return None
+for u in [B + "wp-json/wp/v2/types?_fields=slug,rest_base,name",
+          B + "wp-json/wp/v2/kilur-archivo-imagen?search=bolet%C3%ADn%20jurisprudencial&per_page=5&_fields=id,date,link,title,content,excerpt"]:
+    r = S.get(u, timeout=40)
+    print(f"\n>> {u} -> {r.status_code}")
+    print(r.text[:2500])
 
-r = get("https://www.corteconstitucional.gob.ec/")
-enlaces = set()
-if r is not None:
-    for href, txt in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
-        t = re.sub(r"<[^>]+>|\s+", " ", txt).strip()
-        if re.search(r"bolet|jurisprud|relator|publicac|revista|gaceta", href + " " + t, re.I):
-            enlaces.add((urljoin(r.url, href), t[:80]))
-for u, t in sorted(enlaces):
-    print("LINK:", t, "->", u)
+r = S.get(B + "kilur-archivo-imagen/boletin-jurisprudencial-edicion-noviembre-2026/", timeout=40)
+t = r.text
+print("\n>> PAGINA NOVIEMBRE", r.status_code, len(t))
+for href, txt in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', t, re.S):
+    if re.search(r"10_DWL_FL|\.pdf|descarg|ver", href + txt, re.I) and "Pol_Proteccion" not in href:
+        print("  A:", re.sub(r"<[^>]+>|\s+", " ", txt).strip()[:80], "->", href[:220])
+for src in re.findall(r'<(?:iframe|embed|object)[^>]+(?:src|data)="([^"]+)"', t):
+    print("  EMBED:", src[:220])
+i = t.find("entry-content")
+cuerpo = re.sub(r"<script.*?</script>|<style.*?</style>", "", t[i:i+20000], flags=re.S)
+print("  TEXTO:", re.sub(r"<[^>]+>|\s+", " ", cuerpo)[:1500])
+m = re.search(r'<meta property="article:published_time" content="([^"]+)"', t)
+print("  FECHA:", m.group(1) if m else None)
 
-candidatas = [u for u, t in enlaces if re.search(r"bolet", u + t, re.I)] + [
-    "https://www.corteconstitucional.gob.ec/boletines-jurisprudenciales/",
-    "https://www.corteconstitucional.gob.ec/boletin-jurisprudencial/",
-    "https://www.corteconstitucional.gob.ec/?s=bolet%C3%ADn+jurisprudencial",
-    "https://www.corteconstitucional.gob.ec/wp-json/wp/v2/pages?search=boletin&_fields=link,title",
-    "https://www.corteconstitucional.gob.ec/wp-json/wp/v2/posts?search=boletin%20jurisprudencial&_fields=link,title,date&per_page=10",
-]
-for u in dict.fromkeys(candidatas):
-    rr = get(u)
-    if rr is None:
-        continue
-    print(f"\n>> {u} -> {rr.status_code} len={len(rr.text)}")
-    if "json" in rr.headers.get("content-type", ""):
-        print(rr.text[:1500]); continue
-    for href, txt in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', rr.text, re.S):
-        t = re.sub(r"<[^>]+>|\s+", " ", txt).strip()
-        if re.search(r"bolet|10_DWL_FL|\.pdf", href + " " + t, re.I):
-            print("   ", t[:90], "->", href[:200])
+r = S.get(B + "novedades-jurisprudenciales/", timeout=40)
+print("\n>> NOVEDADES", r.status_code, len(r.text))
+for href, txt in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
+    tt = re.sub(r"<[^>]+>|\s+", " ", txt).strip()
+    if re.search(r"novedad|10_DWL_FL|\.pdf|kilur", href + tt, re.I) and "Pol_Proteccion" not in href:
+        print("  A:", tt[:90], "->", href[:200])
