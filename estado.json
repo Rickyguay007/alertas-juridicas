@@ -171,7 +171,16 @@
    "https://www.registroficial.gob.ec/edicion-especial-no-1768-4/",
    "https://www.registroficial.gob.ec/edicion-juridica-no-494-2/",
    "https://www.registroficial.gob.ec/edicion-juridica-no-493-2/",
-   "https://www.registroficial.gob.ec/edicion-juridica-no-492-2/"
+   "https://www.registroficial.gob.ec/edicion-juridica-no-492-2/",
+   "https://www.registroficial.gob.ec/registro-oficial-no-423-20/",
+   "https://www.registroficial.gob.ec/tercer-suplemento-no-423/",
+   "https://www.registroficial.gob.ec/segundo-suplemento-no-423/",
+   "https://www.registroficial.gob.ec/suplemento-no-423/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1770-4/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1769-4/",
+   "https://www.registroficial.gob.ec/edicion-juridica-no-497-2/",
+   "https://www.registroficial.gob.ec/edicion-juridica-no-496-2/",
+   "https://www.registroficial.gob.ec/edicion-juridica-no-495-2/"
   ],
   "cnj": [
    "/resources/Resoluciones/Fuerza-de-Ley/2026/06-2026-Aclara-alcances-limites-y-naturaleza-juridica-de-la-prueba-de-confianza.pdf",
@@ -436,7 +445,8 @@
    "https://www.corteconstitucional.gob.ec/?p=284009",
    "https://www.corteconstitucional.gob.ec/?p=284005",
    "https://www.corteconstitucional.gob.ec/?p=284000",
-   "https://www.corteconstitucional.gob.ec/?p=284058"
+   "https://www.corteconstitucional.gob.ec/?p=284058",
+   "https://www.corteconstitucional.gob.ec/?p=284070"
   ],
   "cc_publicaciones": [
    "283852",
@@ -461,5 +471,5 @@
    "278649"
   ]
  },
- "ultima_revision": "2026-12-04T06:30-05:00"
+ "ultima_revision": "2026-12-05T06:30-05:00"
 }
