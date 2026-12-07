@@ -59,8 +59,10 @@ for mes in ["11", "10"]:
             if cont.name in ("table", "ul") or len(cont.find_all(string=re.compile("NAC-"))) > 1:
                 break
             cont = cont.parent
-        h = re.sub(r"\s+", " ", str(cont))
-        print("   HTML:", h[:3500])
+        for tr in sp.select("table[id$=dtArchivosGacetaTributariaII] tr"):
+            for a in tr.find_all("a", href=True):
+                print("   A:", a["href"][:160])
+            print("   FILA:", re.sub(r"\s+", " ", tr.get_text(" "))[:330])
     for x in sp.find_all(["a", "input", "button"], onclick=True):
         if "descarg" in x["onclick"].lower() or "pdf" in x["onclick"].lower():
             print("   ONCLICK:", x["onclick"][:300])
