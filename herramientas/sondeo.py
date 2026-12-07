@@ -16,7 +16,8 @@ with sync_playwright() as p:
     pg = b.new_page()
     peticiones = []
     pg.on("request", lambda r: peticiones.append((r.method, r.url[:200], (r.post_data or "")[:600])) if r.method == "POST" else None)
-    pg.goto("https://www.sri.gob.ec/doc-gaceta-tributaria?biblioteca=Resoluciones", wait_until="networkidle", timeout=90000)
+    pg.goto("https://www.sri.gob.ec/doc-gaceta-tributaria?biblioteca=Resoluciones", wait_until="domcontentloaded", timeout=90000)
+    pg.wait_for_timeout(6000)
     pg.wait_for_timeout(4000)
     mostrar("AL ABRIR", pg.content())
     texto = pg.inner_text("body")
@@ -25,7 +26,8 @@ with sync_playwright() as p:
     try:
         pg.select_option(f"select[name='{P}:j_idt36']", "2026")
         pg.click(f"input[name='{P}:j_idt53']")
-        pg.wait_for_load_state("networkidle", timeout=60000)
+        pg.wait_for_load_state("domcontentloaded", timeout=60000)
+        pg.wait_for_timeout(6000)
         pg.wait_for_timeout(3000)
         mostrar("BUSCAR 2026", pg.content())
         texto = pg.inner_text("body")
