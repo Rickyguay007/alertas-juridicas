@@ -1278,10 +1278,16 @@ def revisar_sri_gaceta(estado, resultado):
     anterior = (hoy.replace(day=1) - dt.timedelta(days=1))
     meses = [(anterior.year, anterior.month), (hoy.year, hoy.month)]
     for biblioteca in ("Resoluciones", "Circulares"):
-        try:
-            docs = sri_gaceta(biblioteca, meses)
-        except Exception as e:  # noqa: BLE001
-            errores.append(f"{biblioteca}: {e}")
+        docs = None
+        for intento in range(3):   # la web del SRI a veces corta la conexión
+            try:
+                docs = sri_gaceta(biblioteca, meses)
+                break
+            except Exception as e:  # noqa: BLE001
+                ultimo = e
+                time.sleep(5 * (intento + 1))
+        if docs is None:
+            errores.append(f"{biblioteca}: {ultimo}")
             continue
         encontrados += len(docs)
         for codigo, resumen, pdf in docs:
