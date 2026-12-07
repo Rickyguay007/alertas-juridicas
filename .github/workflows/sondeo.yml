@@ -3,10 +3,10 @@ on: workflow_dispatch
 jobs:
   sondeo:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
-      - run: pip install requests beautifulsoup4
+      - run: pip install requests beautifulsoup4 playwright && python -m playwright install --with-deps chromium > /dev/null
       - run: python herramientas/sondeo.py

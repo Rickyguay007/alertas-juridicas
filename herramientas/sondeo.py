@@ -1,55 +1,39 @@
-"""Sondeo temporal: simular búsqueda en la Gaceta (se borra después)."""
+"""Sondeo temporal: Gaceta del SRI con navegador real (se borra después)."""
 import re
-import requests
-from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
-S = requests.Session()
-S.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
-B = "https://www.sri.gob.ec"
 P = "_busquedaGacetaTributaria_WAR_sriportletbibliotecaalfrescointernet_:frmBusquedaGaceta"
-
-def formulario(t):
-    s = BeautifulSoup(t, "html.parser")
-    f = s.find("form", id=P)
-    datos = {}
-    for e in f.find_all("input"):
-        if e.get("type") in ("hidden", "text") and e.get("name"):
-            datos[e["name"]] = e.get("value") or ""
-    for e in f.find_all("select"):
-        datos[e["name"]] = ""
-    return f["action"], datos, f
 
 def mostrar(nombre, t):
     nac = re.findall(r"NAC-[A-Z]{4,9}\d{2}-\d{5,8}", t)
     des = re.findall(r'/o/sri-portlet-biblioteca-alfresco-internet/descargar/[^"\'\s<]+', t)
-    print(f">> {nombre}: len={len(t)} NAC={len(set(nac))} {sorted(set(nac))[-6:]} descargas={len(set(des))}")
-    for d in list(dict.fromkeys(des))[:8]:
-        print("    ", d[:200])
+    print(f">> {nombre}: len={len(t)} NAC={len(set(nac))} {sorted(set(nac))[-8:]} descargas={len(set(des))}")
+    for d in list(dict.fromkeys(des))[:12]:
+        print("    ", d[:220])
 
-t = S.get(B + "/doc-gaceta-tributaria?biblioteca=Resoluciones", timeout=60).text
-accion, datos, f = formulario(t)
-a = [x for x in f.find_all("a") if "Resoluciones" in x.get_text()][0]
-oc = a.get("onclick", "")
-print(">> ONCLICK", oc[:900])
-params = dict(re.findall(r"'([^']+:listaBibl[^']*)':'([^']*)'", oc))
-print("   params", params)
-
-# 1) Clic en "Resoluciones"
-d1 = dict(datos); d1[P + ":nombreCarpeta"] = "Resoluciones"; d1.update(params)
-r1 = S.post(accion, data=d1, timeout=60)
-mostrar("CLIC RESOLUCIONES", r1.text)
-
-# 2) Buscar año 2026
-accion2, datos2, f2 = formulario(r1.text)
-sel = f2.find_all("select")
-d2 = dict(datos2); d2[P + ":nombreCarpeta"] = "Resoluciones"
-d2[sel[0]["name"]] = "2026"
-d2[[i["name"] for i in f2.find_all("input", type="submit") if i.get("value") == "Buscar"][0]] = "Buscar"
-for o in sel[0].find_all("option")[-2:]:
-    print("   opcion año:", o.get("value"), o.get_text())
-r2 = S.post(accion2, data=d2, timeout=60)
-mostrar("BUSCAR 2026", r2.text)
-txt = re.sub(r"<script.*?</script>|<style.*?</style>", "", r2.text, flags=re.S)
-txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt))
-j = txt.find("NAC-")
-print("   TEXTO:", txt[max(0, j - 400): j + 2500] if j >= 0 else "(sin NAC)")
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page()
+    peticiones = []
+    pg.on("request", lambda r: peticiones.append((r.method, r.url[:200], (r.post_data or "")[:600])) if r.method == "POST" else None)
+    pg.goto("https://www.sri.gob.ec/doc-gaceta-tributaria?biblioteca=Resoluciones", wait_until="networkidle", timeout=90000)
+    pg.wait_for_timeout(4000)
+    mostrar("AL ABRIR", pg.content())
+    texto = pg.inner_text("body")
+    j = texto.find("NAC-")
+    print("   TEXTO:", re.sub(r"\s+", " ", texto[max(0, j-300): j+1500]) if j >= 0 else re.sub(r"\s+", " ", texto)[:600])
+    try:
+        pg.select_option(f"select[name='{P}:j_idt36']", "2026")
+        pg.click(f"input[name='{P}:j_idt53']")
+        pg.wait_for_load_state("networkidle", timeout=60000)
+        pg.wait_for_timeout(3000)
+        mostrar("BUSCAR 2026", pg.content())
+        texto = pg.inner_text("body")
+        j = texto.find("NAC-")
+        print("   TEXTO:", re.sub(r"\s+", " ", texto[max(0, j-300): j+2500]) if j >= 0 else "(sin NAC)")
+    except Exception as e:
+        print("   ERROR búsqueda", e)
+    print(">> POSTS")
+    for m, u, d in peticiones:
+        print("   ", m, u, "\n      ", d)
+    b.close()
