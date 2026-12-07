@@ -43,16 +43,24 @@ txt = re.sub(r"\s+", " ", s2.get_text(" "))
 j = txt.find("Categoría de Archivos")
 print("   TEXTO:", txt[j: j + 2500])
 
-# Búsqueda histórica: Resoluciones, 2026, mes actual
-for mes in ["Diciembre", "12", "Noviembre", "11"]:
+# Búsqueda histórica: Resoluciones, 2026, mes 11 y 10
+for mes in ["11", "10"]:
     accion3, datos3, f3, s3 = formulario(r1.text)
     d3 = dict(datos3)
     d3.update({P + ":nombreCarpeta": "Resoluciones", P + ":categoria": "Resoluciones",
                P + ":anioHistorico": "2026", P + ":mesHistorico": mes, P + ":buscarHistorico": "Buscar Historico"})
     r3 = S.post(accion3, data=d3, timeout=60)
-    mostrar(f"HISTORICO 2026 {mes}", r3.text)
-    if "NAC-" in r3.text:
-        txt = re.sub(r"\s+", " ", BeautifulSoup(r3.text, "html.parser").get_text(" "))
-        j = txt.find("NAC-")
-        print("   TEXTO:", txt[max(0, j - 300): j + 2000])
-        break
+    sp = BeautifulSoup(r3.text, "html.parser")
+    nodos = [x for x in sp.find_all(string=re.compile(r"NAC-[A-Z]{4,9}\d{2}-\d{5,8}"))]
+    print(f">> MES {mes}: {len(nodos)} nodos con NAC")
+    if nodos:
+        cont = nodos[0].parent
+        for _ in range(6):
+            if cont.name in ("table", "ul") or len(cont.find_all(string=re.compile("NAC-"))) > 1:
+                break
+            cont = cont.parent
+        h = re.sub(r"\s+", " ", str(cont))
+        print("   HTML:", h[:3500])
+    for x in sp.find_all(["a", "input", "button"], onclick=True):
+        if "descarg" in x["onclick"].lower() or "pdf" in x["onclick"].lower():
+            print("   ONCLICK:", x["onclick"][:300])
