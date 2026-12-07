@@ -8,7 +8,9 @@ Revisa cada mañana:
   - Corte Nacional de Justicia: resoluciones con fuerza de ley y precedentes obligatorios.
   - Corte Constitucional: sentencias publicadas en la Edición Constitucional y, si está
     disponible, las notas de relatoría de su página web.
-Las resoluciones del SRI, SERCOP, SENAE, etc. se detectan cuando salen en el Registro
+  - Corte Constitucional: Boletín Jurisprudencial mensual y otras publicaciones (guías, compendios).
+  - SRI: resoluciones y circulares NAC apenas aparecen en su Gaceta Tributaria (antes del RO).
+Las resoluciones del SRI, SERCOP, SENAE, etc. también se avisan cuando salen en el Registro
 Oficial, que es cuando entran en vigencia.
 
 Uso:
@@ -147,6 +149,11 @@ CC_FEED = "https://www.corteconstitucional.gob.ec/feed/"
 # Publicaciones de la Corte (boletines jurisprudenciales, guías, compendios) con su PDF.
 CC_PUBLICACIONES = ("https://www.corteconstitucional.gob.ec/wp-json/wp/v2/kilur-archivo-imagen"
                     "?per_page=20&orderby=date&order=desc&_fields=id,date,link,title,meta")
+# Gaceta Tributaria del SRI: ahí aparecen las resoluciones y circulares NAC apenas se firman,
+# normalmente días antes de que salgan en el Registro Oficial.
+SRI_BASE = "https://www.sri.gob.ec"
+SRI_FORM = "_busquedaGacetaTributaria_WAR_sriportletbibliotecaalfrescointernet_:frmBusquedaGaceta"
+RE_DOC_SRI = re.compile(r"\b([A-Z]{2,3}\d?-[A-Z]{4,9}\d{2}-\d{4,8})\b")
 # Solo se avisan las publicaciones cuyo título tenga alguna de estas palabras.
 PUBLICACIONES_CC = ["boletin", "guia", "jurisprudencia", "precedente", "compendio", "revista", "tomo"]
 
@@ -1208,6 +1215,116 @@ def revisar_cc_publicaciones(estado, resultado):
     resultado.vistos_nuevos["cc_publicaciones"] = nuevos_ids
 
 
+def _sri_formulario(texto_html):
+    f = sopa(texto_html).find("form", id=SRI_FORM)
+    if f is None:
+        raise RuntimeError("no encontré el buscador de la Gaceta Tributaria")
+    datos = {e["name"]: e.get("value") or "" for e in f.find_all("input")
+             if e.get("name") and e.get("type") in ("hidden", "text")}
+    for e in f.find_all("select"):
+        if e.get("name"):
+            datos[e["name"]] = ""
+    return urljoin(SRI_BASE, f["action"]), datos, f
+
+
+def _sri_filas(texto_html):
+    """(código, resumen, pdf) de cada documento que muestre la página."""
+    docs = []
+    for tr in sopa(texto_html).select("table[id*=dtArchivosGacetaTributaria] tr"):
+        a = tr.find("a", href=True)
+        texto = limpiar(tr.get_text(" "))
+        m = RE_DOC_SRI.search(texto)
+        if a and m:
+            docs.append((m.group(1), limpiar(texto[m.end():]), urljoin(SRI_BASE, a["href"])))
+    return docs
+
+
+def sri_gaceta(biblioteca, meses):
+    """Documentos de la Gaceta Tributaria del SRI ('Resoluciones' o 'Circulares') de los meses dados."""
+    sesion = requests.Session()
+    sesion.headers.update(SESION.headers)
+    r = sesion.get(f"{SRI_BASE}/doc-gaceta-tributaria?biblioteca={biblioteca}", timeout=60)
+    r.raise_for_status()
+    accion, datos, f = _sri_formulario(r.text)
+    # Clic en la categoría (así lo hace la página con JavaScript).
+    enlace = next((a for a in f.find_all("a") if a.get_text(strip=True) == biblioteca), None)
+    if enlace is None:
+        raise RuntimeError(f"no encontré la categoría {biblioteca}")
+    datos.update(re.findall(r"'([^']+listaBibliotecas[^']*)':'([^']*)'",
+                            (enlace.get("onclick") or "").replace("\\'", "'")))
+    datos[SRI_FORM + ":nombreCarpeta"] = biblioteca
+    r = sesion.post(accion, data=datos, timeout=60)
+    r.raise_for_status()
+    portada = r.text
+    docs = _sri_filas(portada)
+    for anio, mes in meses:
+        accion, datos, _ = _sri_formulario(portada)
+        datos.update({SRI_FORM + ":nombreCarpeta": biblioteca, SRI_FORM + ":categoria": biblioteca,
+                      SRI_FORM + ":anioHistorico": str(anio), SRI_FORM + ":mesHistorico": str(mes),
+                      SRI_FORM + ":buscarHistorico": "Buscar Historico"})
+        r = sesion.post(accion, data=datos, timeout=60)
+        r.raise_for_status()
+        docs += _sri_filas(r.text)
+    return list({d[0]: d for d in docs}.values())
+
+
+def revisar_sri_gaceta(estado, resultado):
+    """Resoluciones y circulares NAC del SRI, desde su Gaceta Tributaria."""
+    nombre = "SRI – Gaceta Tributaria (resoluciones y circulares NAC)"
+    ya = estado.get("vistos", {}).get("sri_gaceta")
+    vistos = set(ya or [])
+    nuevos_ids, encontrados, avisos, errores = [], 0, [], []
+    hoy = hoy_ec()
+    anterior = (hoy.replace(day=1) - dt.timedelta(days=1))
+    meses = [(anterior.year, anterior.month), (hoy.year, hoy.month)]
+    for biblioteca in ("Resoluciones", "Circulares"):
+        try:
+            docs = sri_gaceta(biblioteca, meses)
+        except Exception as e:  # noqa: BLE001
+            errores.append(f"{biblioteca}: {e}")
+            continue
+        encontrados += len(docs)
+        for codigo, resumen, pdf in docs:
+            if codigo in vistos:
+                continue
+            nuevos_ids.append(codigo)
+            if not codigo.startswith("NAC-") or es_ruido(resumen):
+                continue   # las DZ… son extinciones de deudas de cada zona
+            avisos.append(Novedad(
+                seccion="prioritaria", institucion="Servicio de Rentas Internas",
+                numero=("Circular " if biblioteca == "Circulares" else "Resolución ") + codigo,
+                resumen=recortar(resumen, 300) or "Sin resumen en la Gaceta Tributaria.",
+                materia=clasificar_materia(resumen, "sri ", defecto="Tributario"),
+                enlace=pdf, origen="Web del SRI (Gaceta Tributaria)", etiqueta="SRI",
+                detalle="🆕 Recién subida a la web del SRI (rige desde su publicación en el RO, salvo que disponga otra fecha)."))
+    if ya is None and avisos:
+        # Primera revisión de esta fuente: solo se avisa la más reciente, el resto se memoriza.
+        avisos = [max(avisos, key=lambda n: int(n.numero.rsplit("-", 1)[-1]))]
+    resultado.novedades.extend(avisos)
+    if errores and not encontrados:
+        resultado.diagnostico.append((nombre, False, "; ".join(errores)))
+        resultado.errores.append("SRI (Gaceta Tributaria)")
+    else:
+        resultado.diagnostico.append((nombre, True, f"{encontrados} documentos en los dos últimos meses, "
+                                      f"{len(avisos)} NAC nuevos" + (f" ({'; '.join(errores)})" if errores else "")))
+    resultado.vistos_nuevos["sri_gaceta"] = nuevos_ids
+
+
+def unir_sri_con_registro(estado, resultado):
+    """Si una resolución del SRI sale hoy en el Registro Oficial, no se repite el aviso de la Gaceta,
+    y si ya se había anticipado otro día, el aviso del Registro Oficial lo indica."""
+    def codigo(n):
+        m = RE_DOC_SRI.search(n.numero or "")
+        return m.group(1) if m else None
+    anticipadas = set(estado.get("vistos", {}).get("sri_gaceta", []))
+    del_ro = {codigo(n) for n in resultado.novedades if not n.origen.startswith("Web del SRI")} - {None}
+    resultado.novedades = [n for n in resultado.novedades
+                           if not (n.origen.startswith("Web del SRI") and codigo(n) in del_ro)]
+    for n in resultado.novedades:
+        if not n.origen.startswith("Web del SRI") and codigo(n) in anticipadas and not n.detalle:
+            n.detalle = "📢 Ya te la anticipé desde la web del SRI; esta es su publicación oficial."
+
+
 # ---------------------------------------------------------------------------
 # Mensaje de Telegram
 # ---------------------------------------------------------------------------
@@ -1364,6 +1481,8 @@ def principal():
     revisar_cnj(estado, primera_vez, resultado)
     revisar_cc_web(estado, primera_vez, resultado)
     revisar_cc_publicaciones(estado, resultado)
+    revisar_sri_gaceta(estado, resultado)
+    unir_sri_con_registro(estado, resultado)
 
     for fuente, ok, detalle in resultado.diagnostico:
         log.info("%s %s: %s", "OK " if ok else "ERR", fuente, detalle)
