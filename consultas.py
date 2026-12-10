@@ -2,8 +2,10 @@
 """
 Responde las búsquedas que le escribes al bot en Telegram.
 
-cron-job.org lo lanza cada 5 minutos (con respaldo en el horario de GitHub): lee los mensajes
-pendientes, busca y contesta. Por eso la respuesta puede tardar unos 5 minutos.
+Dos formas de correr:
+  - En GitHub (cron-job.org lo lanza cada pocos minutos): lee los mensajes pendientes, busca y contesta.
+  - En el servidor de la casa:  python3 consultas.py --escuchar
+    Se queda conectado a Telegram y responde en segundos, sin esperar turnos.
 
 Qué entiende:
   /cc texto o número   -> sentencias de la Corte Constitucional (ej. /cc impuesto a la renta, /cc 1964-22-EP/26)
@@ -34,7 +36,7 @@ NUMEROS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7�
 
 AYUDA = """🤖 <b>¿Cómo buscar?</b>
 
-Escríbeme lo que necesitas y te respondo en unos minutos (reviso los mensajes cada 5 minutos).
+Escríbeme lo que necesitas y te respondo enseguida (si el servidor de la casa está apagado, en unos 5 minutos).
 
 👨‍⚖️ <b>/cc</b> + texto o número → sentencias de la Corte Constitucional
    • <code>/cc anticipo impuesto a la renta</code>
@@ -195,9 +197,10 @@ class Telegram:
 
     def llamar(self, metodo, **datos):
         """Llama a Telegram con 3 intentos. Si Telegram no responde devuelve (0, {}) en vez de fallar."""
+        espera = 25 + int(datos.get("timeout", 0) or 0)  # en la escucha larga Telegram retiene la llamada
         for intento in range(3):
             try:
-                r = requests.post(self.url + metodo, data=datos, timeout=25)
+                r = requests.post(self.url + metodo, data=datos, timeout=espera)
                 cuerpo = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
                 if r.status_code < 500:
                     return r.status_code, cuerpo
@@ -242,6 +245,9 @@ def principal():
     if not token or not chat_id:
         sys.exit("Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
     tg = Telegram(token, chat_id)
+    if "--escuchar" in sys.argv:
+        escuchar(tg)
+        return
     codigo, datos = tg.llamar("getUpdates", timeout=0, allowed_updates='["message"]')
     if codigo == 0:
         log.warning("Telegram no está respondiendo ahora; lo intento en la próxima revisión.")
@@ -251,23 +257,58 @@ def principal():
     listo = None  # último mensaje ya respondido; los siguientes se reintentan en la próxima revisión
     try:
         for upd in actualizaciones:
-            msg = upd.get("message") or {}
-            if str((msg.get("chat") or {}).get("id")) == tg.chat_id:  # el bot solo te responde a ti
-                texto = msg.get("text", "")
-                respondido = (msg.get("reply_to_message") or {}).get("text", "")
-                tg.escribiendo()
-                enviado = True
-                for respuesta in responder(texto, respondido):
-                    if not tg.enviar(respuesta, responder_a=msg.get("message_id")):
-                        enviado = False
-                        break
-                if not enviado:
-                    log.warning("Telegram dejó de responder; reintento este mensaje en la próxima revisión.")
-                    break
+            if not atender(tg, upd):
+                log.warning("Telegram dejó de responder; reintento este mensaje en la próxima revisión.")
+                break
             listo = upd["update_id"]
     finally:
         if listo is not None:
             tg.llamar("getUpdates", offset=listo + 1, timeout=0)  # marca como leídos los ya respondidos
+
+
+def atender(tg, upd):
+    """Responde un mensaje. Devuelve False si Telegram dejó de responder a mitad de camino."""
+    msg = upd.get("message") or {}
+    if str((msg.get("chat") or {}).get("id")) != tg.chat_id:  # el bot solo te responde a ti
+        return True
+    texto = msg.get("text", "")
+    respondido = (msg.get("reply_to_message") or {}).get("text", "")
+    tg.escribiendo()
+    for respuesta in responder(texto, respondido):
+        if not tg.enviar(respuesta, responder_a=msg.get("message_id")):
+            return False
+    return True
+
+
+def escuchar(tg):
+    """Modo servidor: se queda conectado a Telegram y contesta apenas llega un mensaje."""
+    log.info("Escuchando mensajes de Telegram...")
+    offset = None
+    while True:
+        datos = {"timeout": 50, "allowed_updates": '["message"]'}
+        if offset is not None:
+            datos["offset"] = offset
+        codigo, cuerpo = tg.llamar("getUpdates", **datos)
+        if codigo == 409:  # otra copia del bot (por ejemplo, GitHub) está leyendo a la vez
+            log.warning("Otra copia del bot está leyendo los mensajes; espero 30 segundos.")
+            time.sleep(30)
+            continue
+        if codigo != 200:
+            log.warning("Telegram no respondió (código %s); reintento en 10 segundos.", codigo)
+            time.sleep(10)
+            continue
+        for upd in cuerpo.get("result", []):
+            try:
+                ok = atender(tg, upd)
+            except Exception:  # una búsqueda que falla no debe tumbar al bot
+                log.exception("Error respondiendo un mensaje")
+                tg.enviar("⚠️ Tuve un problema con esa búsqueda. Inténtalo de nuevo en un momento.",
+                          responder_a=(upd.get("message") or {}).get("message_id"))
+                ok = True
+            if not ok:
+                time.sleep(10)
+                break
+            offset = upd["update_id"] + 1
 
 
 if __name__ == "__main__":
