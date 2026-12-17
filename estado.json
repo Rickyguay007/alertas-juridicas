@@ -244,7 +244,18 @@
    "https://www.registroficial.gob.ec/edicion-especial-no-1786-2/",
    "https://www.registroficial.gob.ec/edicion-especial-no-1785-2/",
    "https://www.registroficial.gob.ec/edicion-especial-no-1784-2/",
-   "https://www.registroficial.gob.ec/edicion-especial-no-1783-2/"
+   "https://www.registroficial.gob.ec/edicion-especial-no-1783-2/",
+   "https://www.registroficial.gob.ec/registro-oficial-no-430-20/",
+   "https://www.registroficial.gob.ec/sexto-suplemento-no-430/",
+   "https://www.registroficial.gob.ec/quinto-suplemento-no-430/",
+   "https://www.registroficial.gob.ec/cuarto-suplemento-no-430/",
+   "https://www.registroficial.gob.ec/tercer-suplemento-no-430/",
+   "https://www.registroficial.gob.ec/segundo-suplemento-no-430/",
+   "https://www.registroficial.gob.ec/suplemento-no-430/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1790-2/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1789-2/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1788-2/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1787-2/"
   ],
   "cnj": [
    "/resources/Resoluciones/Fuerza-de-Ley/2026/06-2026-Aclara-alcances-limites-y-naturaleza-juridica-de-la-prueba-de-confianza.pdf",
@@ -514,7 +525,9 @@
    "https://www.corteconstitucional.gob.ec/?p=284083",
    "https://www.corteconstitucional.gob.ec/?p=284090",
    "https://www.corteconstitucional.gob.ec/?p=284107",
-   "https://www.corteconstitucional.gob.ec/?p=284100"
+   "https://www.corteconstitucional.gob.ec/?p=284100",
+   "https://www.corteconstitucional.gob.ec/?p=284143",
+   "https://www.corteconstitucional.gob.ec/?p=284133"
   ],
   "cc_publicaciones": [
    "283852",
@@ -536,12 +549,13 @@
    "279188",
    "278730",
    "278657",
-   "278649"
+   "278649",
+   "284130"
   ],
   "sri_gaceta": [
    "NAC-DGERCGC26-00000040",
    "NAC-DGERCGC26-00000041"
   ]
  },
- "ultima_revision": "2026-12-16T00:13-05:00"
+ "ultima_revision": "2026-12-17T06:30-05:00"
 }
