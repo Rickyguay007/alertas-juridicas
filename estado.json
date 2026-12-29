@@ -324,7 +324,19 @@
    "https://www.registroficial.gob.ec/edicion-constitucional-no-379-2/",
    "https://www.registroficial.gob.ec/edicion-especial-no-1810-4/",
    "https://www.registroficial.gob.ec/edicion-especial-no-1809-4/",
-   "https://www.registroficial.gob.ec/edicion-especial-no-1808-4/"
+   "https://www.registroficial.gob.ec/edicion-especial-no-1808-4/",
+   "https://www.registroficial.gob.ec/registro-oficial-no-437-20/",
+   "https://www.registroficial.gob.ec/noveno-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/octavo-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/septimo-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/sexto-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/quinto-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/cuarto-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/tercer-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/segundo-suplemento-no-437/",
+   "https://www.registroficial.gob.ec/suplemento-no-437/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1812-4/",
+   "https://www.registroficial.gob.ec/edicion-especial-no-1811-4/"
   ],
   "cnj": [
    "/resources/Resoluciones/Fuerza-de-Ley/2026/06-2026-Aclara-alcances-limites-y-naturaleza-juridica-de-la-prueba-de-confianza.pdf",
@@ -635,8 +647,9 @@
    "NAC-DGERCGC26-00000042",
    "NAC-DGERCGC26-00000048",
    "NAC-DGERCGC26-00000047",
-   "NAC-DGERCGC26-00000046"
+   "NAC-DGERCGC26-00000046",
+   "NAC-DGERCGC26-00000049"
   ]
  },
- "ultima_revision": "2026-12-28T06:30-05:00"
+ "ultima_revision": "2026-12-29T06:30-05:00"
 }
